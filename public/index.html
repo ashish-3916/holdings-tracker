@@ -43,6 +43,8 @@
   details.ms label { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:6px; cursor:pointer; white-space:nowrap; }
   details.ms label:hover { background:var(--pop-hover); }
   details.ms input { width:auto; padding:0; }
+  .curchip { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 10px; color:var(--muted); display:flex; align-items:center; justify-content:center; font-weight:600; }
+  .curchip.set { color:var(--text); }
   .tkwrap { position:relative; }
   #suggest { position:absolute; top:100%; left:0; z-index:10; min-width:340px; margin-top:4px; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px var(--shadow); overflow:hidden; }
   #suggest div { display:flex; gap:10px; align-items:baseline; padding:8px 10px; cursor:pointer; }
@@ -110,7 +112,7 @@
     <div class="tkwrap"><input id="ticker" placeholder="Ticker or company name" required><div id="suggest" hidden></div></div>
     <input id="shares" type="number" step="any" min="0" placeholder="Shares" required>
     <input id="buyPrice" type="number" step="any" min="0" placeholder="Buy price" required>
-    <select id="currency" title="Currency you paid in"><option>USD</option><option>INR</option></select>
+    <div id="currency" class="curchip" title="Currency of the selected ticker (filled in automatically)">—</div>
     <select id="broker" title="Broker / app"></select>
     <input id="customBroker" placeholder="Custom broker name" hidden>
     <button class="primary" id="submit" type="submit">Add</button>
@@ -148,7 +150,7 @@
     </table>
   </div>
   <p class="muted" style="margin-top:24px;font-size:12px">
-    Prices from Yahoo Finance (may be delayed). Enter each buy price in the currency you paid. Price, avg cost and P&amp;L % are shown in the stock's own currency; Value, Day and P&amp;L amounts are converted to the display currency at today's FX rate, so they don't include currency gains/losses since you bought.
+    Prices from Yahoo Finance (may be delayed). The buy price is in the stock's own currency, which is filled in when you pick the ticker. Price, avg cost and P&amp;L % are shown in the stock's own currency; Value, Day and P&amp;L amounts are converted to the display currency at today's FX rate, so they don't include currency gains/losses since you bought.
   </p>
 </main>
 
@@ -386,15 +388,28 @@ function renderDonuts(groups, total) {
 // ---- ticker autocomplete ----
 let sugg = [], sel = -1, searchSeq = 0, searchTimer;
 function hideSuggest() { $('suggest').hidden = true; sugg = []; sel = -1; }
-function pick(sym) { $('ticker').value = sym; hideSuggest(); fireCurrency(); $('shares').focus(); }
-function fireCurrency() { if (/\.(NS|BO)$/.test($('ticker').value.trim().toUpperCase())) $('currency').value = 'INR'; }
+function pick(sym) { $('ticker').value = sym; hideSuggest(); lookupCurrency(sym); $('shares').focus(); }
+
+// ---- currency comes from the selected ticker ----
+let curSeq = 0, curTimer;
+function setCurrency(c) { $('currency').textContent = c || '—'; $('currency').classList.toggle('set', !!c); }
+async function lookupCurrency(sym) {
+  const seq = ++curSeq;
+  setCurrency('');
+  try {
+    const q = await api('/api/quote?symbol=' + encodeURIComponent(sym.trim().toUpperCase()));
+    if (seq === curSeq) setCurrency(q.currency);
+  } catch { /* unknown ticker: leave the chip empty, the server will reject it on submit */ }
+}
 function drawSuggest() {
   const box = $('suggest');
   box.hidden = !sugg.length;
   box.innerHTML = sugg.map((s, i) => `<div data-s="${esc(s.symbol)}" class="${i === sel ? 'active' : ''}"><b>${esc(s.symbol)}</b><span class="n">${esc(s.name)}</span><span class="x">${esc(s.exchange)}</span></div>`).join('');
 }
 $('ticker').addEventListener('input', () => {
-  fireCurrency();
+  curSeq++; setCurrency(''); clearTimeout(curTimer); // a typed ticker (no autocomplete pick) is looked up once typing pauses
+  const typed = $('ticker').value.trim();
+  if (typed) curTimer = setTimeout(() => lookupCurrency(typed), 600);
   clearTimeout(searchTimer);
   const q = $('ticker').value.trim();
   if (!q) return hideSuggest();
@@ -439,7 +454,7 @@ $('rows').addEventListener('click', async e => {
     const h = data.holdings.find(x => x.id === edit.dataset.edit);
     editingId = h.id;
     $('ticker').value = h.ticker; $('shares').value = h.shares; $('buyPrice').value = h.buyPrice;
-    $('currency').value = h.currency || data.quotes[h.ticker]?.currency || 'USD';
+    curSeq++; setCurrency(h.currency || data.quotes[h.ticker]?.currency || '');
     fillBrokers(h.broker); $('customBroker').hidden = true;
     $('submit').textContent = 'Save'; $('cancel').hidden = false; $('ticker').focus(); scrollTo({ top: 0, behavior: 'smooth' });
   } else if (row) {
@@ -451,20 +466,20 @@ $('rows').addEventListener('click', async e => {
 });
 
 function resetForm() {
-  editingId = null; $('form').reset(); $('customBroker').hidden = true; $('submit').textContent = 'Add'; $('cancel').hidden = true;
+  editingId = null; curSeq++; setCurrency(''); $('form').reset(); $('customBroker').hidden = true; $('submit').textContent = 'Add'; $('cancel').hidden = true;
 }
 $('cancel').onclick = () => { resetForm(); $('formMsg').textContent = ''; };
 
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
   const msg = $('formMsg'); msg.className = 'muted'; msg.textContent = 'Checking ticker…';
-  const body = { ticker: $('ticker').value, shares: $('shares').value, buyPrice: $('buyPrice').value, currency: $('currency').value, broker: chosenBroker() };
+  const body = { ticker: $('ticker').value, shares: $('shares').value, buyPrice: $('buyPrice').value, broker: chosenBroker() };
   try {
     const ticker = body.ticker.trim().toUpperCase();
     await api(editingId ? '/api/holdings/' + editingId : '/api/holdings', { method: editingId ? 'PUT' : 'POST', body });
     open.add(ticker); localStorage.setItem('open', JSON.stringify([...open]));
-    const keepBroker = body.broker, keepCur = body.currency;
-    resetForm(); fillBrokers(keepBroker); $('currency').value = keepCur; // convenient when entering many lots from one app
+    const keepBroker = body.broker;
+    resetForm(); fillBrokers(keepBroker); // convenient when entering many lots from one app
     msg.textContent = ''; $('ticker').focus(); load();
   } catch (err) { msg.className = 'down'; msg.textContent = err.message; }
 });

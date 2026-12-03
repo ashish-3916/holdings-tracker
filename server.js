@@ -193,17 +193,19 @@ function readBody(req) {
   });
 }
 
-async function validateLot(body) {
+// The lot's currency comes from the ticker itself (Yahoo), not from the client.
+// When editing a lot of the same ticker, keep the currency it was saved with.
+async function validateLot(body, existing) {
   const ticker = String(body.ticker || '').trim().toUpperCase();
   const shares = Number(body.shares);
   const buyPrice = Number(body.buyPrice);
   const broker = String(body.broker || '').trim().slice(0, 40) || 'Default';
-  const currency = String(body.currency || '').trim().toUpperCase();
-  if (!['INR', 'USD'].includes(currency)) throw new Error('Currency must be INR or USD');
   if (!/^[A-Z0-9.\-^=]{1,15}$/.test(ticker)) throw new Error('Invalid ticker');
   if (!(shares > 0) || !isFinite(shares)) throw new Error('Shares must be a positive number');
   if (!(buyPrice >= 0) || !isFinite(buyPrice)) throw new Error('Buy price must be a number >= 0');
-  try { await getQuote(ticker); } catch { throw new Error(`Yahoo doesn't know ticker "${ticker}" (Indian stocks need .NS or .BO, e.g. RELIANCE.NS)`); }
+  let quote;
+  try { quote = await getQuote(ticker); } catch { throw new Error(`Yahoo doesn't know ticker "${ticker}" (Indian stocks need .NS or .BO, e.g. RELIANCE.NS)`); }
+  const currency = existing && existing.ticker === ticker && existing.currency ? existing.currency : quote.currency;
   return { ticker, shares, buyPrice, currency, broker };
 }
 
@@ -223,6 +225,11 @@ const server = http.createServer(async (req, res) => {
       await Promise.all(symbols.map(async sym => { out[sym] = await getPerformance(sym); }));
       return send(res, 200, out);
     }
+    if (url.pathname === '/api/quote' && req.method === 'GET') {
+      const symbol = (url.searchParams.get('symbol') || '').trim().toUpperCase();
+      if (!/^[A-Z0-9.\-^=]{1,15}$/.test(symbol)) return send(res, 400, { error: 'Invalid ticker' });
+      return send(res, 200, await getQuote(symbol));
+    }
     if (url.pathname === '/api/search' && req.method === 'GET') {
       const q = (url.searchParams.get('q') || '').trim().slice(0, 40);
       return send(res, 200, q ? await searchTickers(q) : []);
@@ -236,7 +243,7 @@ const server = http.createServer(async (req, res) => {
     if (m && req.method === 'PUT') {
       const list = loadHoldings(); const i = list.findIndex(h => h.id === m[1]);
       if (i < 0) return send(res, 404, { error: 'Not found' });
-      list[i] = { ...list[i], ...(await validateLot(await readBody(req))) }; saveHoldings(list);
+      list[i] = { ...list[i], ...(await validateLot(await readBody(req), list[i])) }; saveHoldings(list);
       return send(res, 200, list[i]);
     }
     if (m && req.method === 'DELETE') {
