@@ -29,7 +29,7 @@ PORT=3001 HOLDINGS_FILE=data/demo.json node server.js
 
 ## Using it
 
-- **Add a holding:** ticker (or company name, with autocomplete), shares, buy price, the currency you paid in (USD/INR), and the broker. Pick *Custom...* in the broker list for any broker not listed.
+- **Add a holding:** ticker (or company name, with autocomplete), shares, buy price, the currency you paid in (USD/INR), and the broker. Pick *Custom...* in the broker list for any broker not listed. tip : download csv from brokers and ask claude to add it .
 - **Indian stocks:** use the NSE/BSE ticker with a suffix, e.g. `RELIANCE.NS` or `TCS.BO`. Choosing one from autocomplete sets the currency to INR for you.
 - **Grouped view:** each stock is one row combining all your lots (total shares, weighted average cost, invested, value, day change, P&L). Click a row to expand the individual lots, where you can edit or delete each one.
 - **Filters:** multiselect Brokers and Stocks. They apply to the summary cards, donuts and table. Your selection is remembered.
