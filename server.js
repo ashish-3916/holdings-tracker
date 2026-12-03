@@ -50,10 +50,34 @@ async function getSector(symbol) {
     const res = (await r.json())?.quoteSummary?.result?.[0];
     if (!res) return 'Other';
     const type = res.price?.quoteType;
-    const sector = res.assetProfile?.sector || (type === 'ETF' || type === 'MUTUALFUND' ? 'ETF / Fund' : 'Other');
+    // Yahoo tags some Indian ETFs (NIFTYBEES, SILVERBEES) as plain EQUITY with no profile, so fall back to the name
+    const looksLikeFund = /\b(ETF|FUND)\b|BEES/i.test(`${res.price?.shortName || ''} ${symbol}`);
+    const sector = res.assetProfile?.sector || (type === 'ETF' || type === 'MUTUALFUND' || looksLikeFund ? 'ETF / Fund' : 'Other');
     sectors.set(symbol, sector);
     return sector;
   } catch { return 'Other'; } // not cached, so it retries on the next refresh
+}
+
+// Few requests at a time, one retry: dozens of parallel calls make Yahoo/the network drop some.
+let active = 0; const waiting = [];
+async function limited(fn) {
+  if (active >= 6) await new Promise(r => waiting.push(r));
+  active++;
+  try { return await fn(); } finally { active--; waiting.shift()?.(); }
+}
+async function fetchJson(url) {
+  return limited(async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error(`Yahoo returned ${res.status}`);
+        return await res.json();
+      } catch (e) {
+        if (attempt >= 1) throw e;
+        await new Promise(r => setTimeout(r, 300));
+      }
+    }
+  });
 }
 
 async function getQuote(symbol) {
@@ -61,9 +85,13 @@ async function getQuote(symbol) {
   if (hit && Date.now() - hit.at < QUOTE_TTL_MS) return hit.data;
 
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  if (!res.ok) throw new Error(`Yahoo returned ${res.status} for ${symbol}`);
-  const json = await res.json();
+  let json;
+  try {
+    json = await fetchJson(url);
+  } catch (e) {
+    if (hit) return hit.data; // Yahoo hiccup: show the last known price rather than dropping the stock
+    throw e;
+  }
   const meta = json?.chart?.result?.[0]?.meta;
   if (!meta || meta.regularMarketPrice == null) throw new Error(`No data for ${symbol}`);
 
