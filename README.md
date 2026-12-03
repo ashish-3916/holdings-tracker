@@ -1,4 +1,5 @@
-<img width="1228" height="1301" alt="image" src="https://github.com/user-attachments/assets/f0f0f7f2-a616-40bc-b817-856c444e153f" />
+<img width="1289" height="1284" alt="image" src="https://github.com/user-attachments/assets/85cd885d-4cfa-4c4b-a279-497a1f9deba1" />
+
 
 # Holdings Tracker
 
