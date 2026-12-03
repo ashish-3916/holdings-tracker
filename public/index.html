@@ -26,6 +26,17 @@
   .card .sub { font-size:13px; }
   form { display:grid; grid-template-columns:1.2fr 1fr 1fr .7fr 1.2fr auto auto; gap:8px; margin-bottom:8px; }
   form input { width:100%; min-width:0; }
+  .filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  details.ms { position:relative; }
+  details.ms summary { list-style:none; cursor:pointer; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 12px; user-select:none; }
+  details.ms summary::-webkit-details-marker { display:none; }
+  details.ms summary::after { content:' ▾'; color:var(--muted); }
+  details.ms[open] summary, details.ms.active summary { border-color:var(--accent); }
+  details.ms .panel { position:absolute; z-index:20; top:100%; left:0; margin-top:4px; min-width:220px; max-height:320px; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px #0008; padding:6px; }
+  details.ms .panel .tools { display:flex; gap:4px; padding:2px 4px 6px; border-bottom:1px solid var(--line); margin-bottom:4px; }
+  details.ms label { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:6px; cursor:pointer; white-space:nowrap; }
+  details.ms label:hover { background:#232835; }
+  details.ms input { width:auto; padding:0; }
   .tkwrap { position:relative; }
   #suggest { position:absolute; top:100%; left:0; z-index:10; min-width:340px; margin-top:4px; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px #0008; overflow:hidden; }
   #suggest div { display:flex; gap:10px; align-items:baseline; padding:8px 10px; cursor:pointer; }
@@ -78,6 +89,13 @@
 
   <div id="warn"></div>
 
+  <div class="filters">
+    <span class="muted">Filter</span>
+    <details class="ms" id="fBrokers"></details>
+    <details class="ms" id="fStocks"></details>
+    <button class="link" id="fClear" hidden>Clear filters</button>
+  </div>
+
   <section class="cards" id="cards"></section>
 
   <section class="donuts" id="donuts"></section>
@@ -102,6 +120,7 @@
         <th class="num" data-sort="avg">Avg cost</th>
         <th class="num" data-sort="price">Price</th>
         <th class="num" data-sort="dayPct">Day change</th>
+        <th class="num" data-sort="cost">Invested</th>
         <th class="num" data-sort="value">Value</th>
         <th class="num" data-sort="pnl">Total P&amp;L</th>
         <th></th>
@@ -123,6 +142,8 @@ const pct = n => (n >= 0 ? '+' : '−') + Math.abs(n * 100).toFixed(2) + '%';
 const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
 const qty = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(n);
 
+const loadSet = k => new Set(JSON.parse(localStorage.getItem(k) || '[]'));
+const filters = { brokers: loadSet('fBrokers'), stocks: loadSet('fStocks') }; // empty set = show all
 let data = null;
 let sortKey = 'value', sortDir = -1;
 let editingId = null;
@@ -147,6 +168,8 @@ function compute() {
   const { holdings, quotes, fx, base } = data;
   const groups = new Map(), missing = new Set();
   for (const h of holdings) {
+    if (filters.brokers.size && !filters.brokers.has(h.broker)) continue;
+    if (filters.stocks.size && !filters.stocks.has(h.ticker)) continue;
     const q = quotes[h.ticker], rate = q && fx[q.currency];
     if (!q || !rate) { missing.add(h.ticker); continue; }
     let g = groups.get(h.ticker);
@@ -184,16 +207,18 @@ function render() {
   const sum = k => groups.reduce((a, g) => a + g[k], 0);
   const value = sum('valueB'), cost = sum('costB'), day = sum('dayB'), pnl = value - cost;
   const dayPct = value - day ? day / (value - day) : 0, pnlPct = cost ? pnl / cost : 0;
+  const lotCount = groups.reduce((a, g) => a + g.lots.length, 0);
   $('cards').innerHTML = `
-    <div class="card"><div class="label">Current value</div><div class="value">${money(value, base)}</div><div class="sub muted">${groups.length} stocks · ${data.holdings.length} lots</div></div>
+    <div class="card"><div class="label">Current value</div><div class="value">${money(value, base)}</div><div class="sub muted">${groups.length} stocks · ${lotCount} lots</div></div>
     <div class="card"><div class="label">Invested</div><div class="value">${money(cost, base)}</div></div>
     <div class="card"><div class="label">Total P&amp;L</div><div class="value ${cls(pnl)}">${signed(pnl, base)}</div><div class="sub ${cls(pnl)}">${pct(pnlPct)}</div></div>
     <div class="card"><div class="label">Today</div><div class="value ${cls(day)}">${signed(day, base)}</div><div class="sub ${cls(day)}">${pct(dayPct)}</div></div>`;
 
+  renderFilters();
   renderDonuts(groups, value);
 
   // table
-  const sk = { value: 'valueB', pnl: 'pnlB' }[sortKey] || sortKey; // compare in base currency
+  const sk = { value: 'valueB', pnl: 'pnlB', cost: 'costB' }[sortKey] || sortKey; // compare in base currency
   groups.sort((a, b) => (a[sk] > b[sk] ? 1 : a[sk] < b[sk] ? -1 : 0) * sortDir);
   $('rows').innerHTML = groups.length ? groups.map(g => {
     const isOpen = open.has(g.ticker);
@@ -204,6 +229,7 @@ function render() {
       <td class="num">${money(g.avg, g.cur)}</td>
       <td class="num">${money(g.price, g.cur)}</td>
       <td class="num ${cls(g.day)}">${pct(g.dayPct)}<div>${signed(g.dayB, base)}</div></td>
+      <td class="num">${money(g.costB, base)}</td>
       <td class="num">${money(g.valueB, base)}</td>
       <td class="num ${cls(g.pnl)}">${signed(g.pnlB, base)}<div>${pct(g.pnlPct)}</div></td>
       <td></td></tr>`;
@@ -214,15 +240,60 @@ function render() {
         <td class="num">${money(l.buyPrice, l.lotCur)}</td>
         <td class="num"></td>
         <td class="num ${cls(l.day)}">${signed(l.day * g.rate, base)}</td>
+        <td class="num">${money(l.cost * g.rate, base)}</td>
         <td class="num">${money(l.value * g.rate, base)}</td>
         <td class="num ${cls(l.pnl)}">${signed(l.pnl * g.rate, base)}<div>${pct(l.pnlPct)}</div></td>
         <td class="num"><button class="link" data-edit="${l.id}">edit</button><button class="link" data-del="${l.id}">✕</button></td></tr>`;
     }
     return html;
-  }).join('') : `<tr><td colspan="8" class="empty">No holdings yet. Add your first one above.</td></tr>`;
+  }).join('') : `<tr><td colspan="9" class="empty">No holdings yet. Add your first one above.</td></tr>`;
 
   fillBrokers();
 }
+
+// ---- multiselect filters (brokers, stocks) ----
+const FILTERS = [
+  { id: 'fBrokers', key: 'brokers', label: 'Brokers', opts: () => [...new Set(data.holdings.map(h => h.broker))].sort() },
+  { id: 'fStocks', key: 'stocks', label: 'Stocks', opts: () => [...new Set(data.holdings.map(h => h.ticker))].sort() },
+];
+const optSig = {};
+function renderFilters() {
+  for (const f of FILTERS) {
+    const el = $(f.id), opts = f.opts(), set = filters[f.key];
+    for (const v of [...set]) if (!opts.includes(v)) set.delete(v); // drop selections that no longer exist
+    const sig = opts.join('|');
+    if (optSig[f.id] !== sig) { // rebuild the list only when options change, so an open panel isn't disturbed by refreshes
+      optSig[f.id] = sig;
+      el.innerHTML = `<summary></summary><div class="panel"><div class="tools"><button type="button" class="link" data-none>Show all</button></div>${
+        opts.map(o => `<label><input type="checkbox" value="${esc(o)}"> ${esc(o)}</label>`).join('')}</div>`;
+    }
+    el.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = set.has(c.value); });
+    el.querySelector('summary').textContent = set.size === 0 ? `${f.label}: all` : set.size <= 2 ? `${f.label}: ${[...set].join(', ')}` : `${f.label}: ${set.size} selected`;
+    el.classList.toggle('active', set.size > 0);
+  }
+  $('fClear').hidden = !(filters.brokers.size || filters.stocks.size);
+}
+function filtersChanged() {
+  localStorage.setItem('fBrokers', JSON.stringify([...filters.brokers]));
+  localStorage.setItem('fStocks', JSON.stringify([...filters.stocks]));
+  render();
+}
+for (const f of FILTERS) {
+  $(f.id).addEventListener('change', e => {
+    if (e.target.type !== 'checkbox') return;
+    e.target.checked ? filters[f.key].add(e.target.value) : filters[f.key].delete(e.target.value);
+    filtersChanged();
+  });
+  $(f.id).addEventListener('click', e => {
+    if (e.target.matches('[data-none]')) filters[f.key].clear();
+    else return;
+    filtersChanged();
+  });
+}
+$('fClear').onclick = () => { filters.brokers.clear(); filters.stocks.clear(); filtersChanged(); };
+document.addEventListener('click', e => { // close an open panel when clicking elsewhere
+  document.querySelectorAll('details.ms[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+});
 
 // ---- allocation donuts ----
 const PALETTE = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16', '#a78bfa'];
