@@ -8,7 +8,7 @@
   :root { --bg:#0f1115; --card:#181b22; --line:#262a34; --text:#e8eaf0; --muted:#8b92a5; --up:#22c55e; --down:#ef4444; --accent:#6366f1; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  main { max-width:1150px; margin:0 auto; padding:24px 16px 64px; }
+  main { max-width:1420px; margin:0 auto; padding:24px 16px 64px; }
   header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
   h1 { font-size:20px; margin:0; }
   .muted { color:var(--muted); }
@@ -59,14 +59,9 @@
   .empty { text-align:center; padding:40px; color:var(--muted); }
   .warn { background:#3a2a10; border:1px solid #6b4a14; color:#f5c26b; border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
   .scroll { overflow-x:auto; }
-  .heat { margin-top:28px; }
-  .heat h2 { font-size:16px; margin:0 0 4px; }
-  .heat table { border-collapse:separate; border-spacing:3px; background:none; border:none; }
-  .heat th, .heat td { border:none; padding:0; }
-  .heat th { cursor:default; text-align:center; padding:4px 8px; }
-  .heat th:first-child, .heat td:first-child { text-align:left; padding-right:12px; }
-  .heat td.cell { text-align:center; border-radius:6px; padding:9px 8px; min-width:84px; font-variant-numeric:tabular-nums; font-weight:600; }
-  .heat td.na { color:var(--muted); background:#1a1d25; font-weight:400; }
+  td.cell { text-align:center; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+  td.cell.na { color:var(--muted); font-weight:400; }
+  th.ctr { text-align:center; }
   .donuts { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-bottom:20px; }
   .donut { display:flex; gap:14px; align-items:center; }
   .donut svg { width:120px; height:120px; flex:none; transform:rotate(-90deg); }
@@ -131,17 +126,16 @@
         <th class="num" data-sort="cost">Invested</th>
         <th class="num" data-sort="value">Value</th>
         <th class="num" data-sort="pnl">Total P&amp;L</th>
+        <th class="ctr" data-sort="d">1D</th>
+        <th class="ctr" data-sort="w">1W</th>
+        <th class="ctr" data-sort="m">1M</th>
+        <th class="ctr" data-sort="m6">6M</th>
+        <th class="ctr" data-sort="y">1Y</th>
         <th></th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
-  <section class="heat" id="heat" hidden>
-    <h2>Performance heatmap</h2>
-    <div class="muted" style="font-size:12px;margin-bottom:8px">Price change per stock in its own currency, for the stocks currently in view. Sorted by position value.</div>
-    <div class="scroll"><table><thead><tr><th>Stock</th><th>1D</th><th>1W</th><th>1M</th><th>6M</th><th>1Y</th></tr></thead><tbody id="heatRows"></tbody></table></div>
-  </section>
-
   <p class="muted" style="margin-top:24px;font-size:12px">
     Prices from Yahoo Finance (may be delayed). Enter each buy price in the currency you paid. Price, avg cost and P&amp;L % are shown in the stock's own currency; Value, Day and P&amp;L amounts are converted to the display currency at today's FX rate, so they don't include currency gains/losses since you bought.
   </p>
@@ -232,9 +226,10 @@ function render() {
 
   renderFilters();
   renderDonuts(groups, value);
-  renderHeat(groups);
 
   // table
+  for (const g of groups) g.d = g.prev ? g.price / g.prev - 1 : -Infinity;
+  for (const g of groups) for (const k of ['w', 'm', 'm6', 'y']) g[k] = perf?.[g.ticker]?.[k] ?? -Infinity;
   const sk = { value: 'valueB', pnl: 'pnlB', cost: 'costB' }[sortKey] || sortKey; // compare in base currency
   groups.sort((a, b) => (a[sk] > b[sk] ? 1 : a[sk] < b[sk] ? -1 : 0) * sortDir);
   $('rows').innerHTML = groups.length ? groups.map(g => {
@@ -249,6 +244,7 @@ function render() {
       <td class="num">${money(g.costB, base)}</td>
       <td class="num">${money(g.valueB, base)}</td>
       <td class="num ${cls(g.pnl)}">${signed(g.pnlB, base)}<div>${pct(g.pnlPct)}</div></td>
+      ${perfCells(g)}
       <td></td></tr>`;
     if (isOpen) for (const l of g.lots) {
       html += `<tr class="lot">
@@ -260,10 +256,11 @@ function render() {
         <td class="num">${money(l.cost * g.rate, base)}</td>
         <td class="num">${money(l.value * g.rate, base)}</td>
         <td class="num ${cls(l.pnl)}">${signed(l.pnl * g.rate, base)}<div>${pct(l.pnlPct)}</div></td>
+        <td colspan="5"></td>
         <td class="num"><button class="link" data-edit="${l.id}">edit</button><button class="link" data-del="${l.id}">✕</button></td></tr>`;
     }
     return html;
-  }).join('') : `<tr><td colspan="9" class="empty">No holdings yet. Add your first one above.</td></tr>`;
+  }).join('') : `<tr><td colspan="14" class="empty">No holdings yet. Add your first one above.</td></tr>`;
 
   fillBrokers();
 }
@@ -283,20 +280,12 @@ function heatCell(v, cap) {
   const rgb = v >= 0 ? '34,197,94' : '239,68,68';
   return `<td class="cell" style="background:rgba(${rgb},${a})">${pct(v)}</td>`;
 }
-function renderHeat(groups) {
-  $('heat').hidden = !groups.length;
-  if (!groups.length) return;
-  const rows = [...groups].sort((a, b) => b.valueB - a.valueB);
-  $('heatRows').innerHTML = rows.map(g => {
-    const p = perf?.[g.ticker];
-    const oneDay = g.prev ? g.price / g.prev - 1 : null;
-    const cells = perf
-      ? heatCell(oneDay, HEAT_CAPS.d) + ['w', 'm', 'm6', 'y'].map(k => heatCell(p?.[k], HEAT_CAPS[k])).join('')
-      : heatCell(oneDay, HEAT_CAPS.d) + `<td class="cell na" colspan="4">loading…</td>`;
-    return `<tr><td><span class="tk">${esc(g.ticker)}</span></td>${cells}</tr>`;
-  }).join('');
+const PERIODS = ['w', 'm', 'm6', 'y'];
+function perfCells(g) {
+  const oneDay = heatCell(g.prev ? g.price / g.prev - 1 : null, HEAT_CAPS.d); // from the live quote, no history needed
+  if (!perf) return oneDay + PERIODS.map(() => `<td class="cell na">…</td>`).join('');
+  return oneDay + PERIODS.map(k => heatCell(perf[g.ticker]?.[k], HEAT_CAPS[k])).join('');
 }
-
 // ---- multiselect filters (brokers, stocks) ----
 const FILTERS = [
   { id: 'fBrokers', key: 'brokers', label: 'Brokers', opts: () => [...new Set(data.holdings.map(h => h.broker))].sort() },
