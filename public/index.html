@@ -4,8 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Holdings</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');</script>
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#262a34; --text:#e8eaf0; --muted:#8b92a5; --up:#22c55e; --down:#ef4444; --accent:#6366f1; }
+  :root { color-scheme:dark; --bg:#0f1115; --card:#181b22; --line:#262a34; --text:#e8eaf0; --muted:#8b92a5; --up:#22c55e; --down:#ef4444; --accent:#6366f1;
+    --hover:#1d212a; --pop-hover:#232835; --lot-bg:#13161c; --lot-text:#c4c9d6; --chip:#262a34; --shadow:#0008;
+    --warn-bg:#3a2a10; --warn-line:#6b4a14; --warn-text:#f5c26b; }
+  :root[data-theme=light] { color-scheme:light; --bg:#f4f5f8; --card:#ffffff; --line:#e1e4ea; --text:#1b1f2a; --muted:#667085; --up:#15803d; --down:#dc2626; --accent:#4f46e5;
+    --hover:#f3f4f8; --pop-hover:#eef0f6; --lot-bg:#f7f8fb; --lot-text:#3b4252; --chip:#eceef3; --shadow:#1f293733;
+    --warn-bg:#fff4dc; --warn-line:#f0cf85; --warn-text:#8a5a00; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   main { max-width:1420px; margin:0 auto; padding:24px 16px 64px; }
@@ -17,7 +23,7 @@
   .controls { display:flex; gap:8px; align-items:center; }
   select, input, button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
   button { cursor:pointer; } button:hover { border-color:var(--accent); }
-  button.primary { background:var(--accent); border-color:var(--accent); font-weight:600; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
   button.link { border:none; background:none; padding:2px 6px; color:var(--muted); } button.link:hover { color:var(--text); }
   .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:20px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
@@ -32,35 +38,38 @@
   details.ms summary::-webkit-details-marker { display:none; }
   details.ms summary::after { content:' ▾'; color:var(--muted); }
   details.ms[open] summary, details.ms.active summary { border-color:var(--accent); }
-  details.ms .panel { position:absolute; z-index:20; top:100%; left:0; margin-top:4px; min-width:220px; max-height:320px; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px #0008; padding:6px; }
+  details.ms .panel { position:absolute; z-index:20; top:100%; left:0; margin-top:4px; min-width:220px; max-height:320px; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px var(--shadow); padding:6px; }
   details.ms .panel .tools { display:flex; gap:4px; padding:2px 4px 6px; border-bottom:1px solid var(--line); margin-bottom:4px; }
   details.ms label { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:6px; cursor:pointer; white-space:nowrap; }
-  details.ms label:hover { background:#232835; }
+  details.ms label:hover { background:var(--pop-hover); }
   details.ms input { width:auto; padding:0; }
   .tkwrap { position:relative; }
-  #suggest { position:absolute; top:100%; left:0; z-index:10; min-width:340px; margin-top:4px; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px #0008; overflow:hidden; }
+  #suggest { position:absolute; top:100%; left:0; z-index:10; min-width:340px; margin-top:4px; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px var(--shadow); overflow:hidden; }
   #suggest div { display:flex; gap:10px; align-items:baseline; padding:8px 10px; cursor:pointer; }
-  #suggest div.active, #suggest div:hover { background:#232835; }
+  #suggest div.active, #suggest div:hover { background:var(--pop-hover); }
   #suggest b { min-width:96px; } #suggest .n { flex:1; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #suggest .x { color:var(--muted); font-size:11px; }
   #formMsg { min-height:20px; margin-bottom:16px; font-size:13px; }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; }
   th, td { padding:10px 12px; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; text-align:left; cursor:pointer; user-select:none; white-space:nowrap; }
+  th { color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; text-align:left; cursor:pointer; user-select:none; white-space:nowrap; position:sticky; top:0; z-index:5; background:var(--card); box-shadow:0 1px 0 var(--line); }
+  th:first-child { border-top-left-radius:12px; } th:last-child { border-top-right-radius:12px; }
   th.num { text-align:right; }
-  tr.group { cursor:pointer; } tr.group:hover { background:#1d212a; }
-  tr.lot td { background:#13161c; font-size:13px; color:#c4c9d6; }
+  tr.group { cursor:pointer; } tr.group:hover { background:var(--hover); }
+  tr.lot td { background:var(--lot-bg); font-size:13px; color:var(--lot-text); }
   tr.lot td:first-child { padding-left:40px; }
   tr:last-child td { border-bottom:none; }
   .chev { display:inline-block; width:16px; color:var(--muted); transition:transform .15s; }
   .open .chev { transform:rotate(90deg); }
   .tk { font-weight:650; } .nm { color:var(--muted); font-size:12px; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .badge { background:#262a34; border-radius:6px; padding:1px 6px; font-size:11px; color:var(--muted); margin-left:6px; }
+  .badge { background:var(--chip); border-radius:6px; padding:1px 6px; font-size:11px; color:var(--muted); margin-left:6px; }
   .empty { text-align:center; padding:40px; color:var(--muted); }
-  .warn { background:#3a2a10; border:1px solid #6b4a14; color:#f5c26b; border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
-  .scroll { overflow-x:auto; }
+  .warn { background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-text); border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
+  /* no overflow here: any overflow on an ancestor stops the sticky header from sticking to the viewport */
+  .scroll { }
   td.cell { text-align:center; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
   td.cell.na { color:var(--muted); font-weight:400; }
+  button.toggle { font-size:12px; padding:4px 10px; text-transform:none; letter-spacing:0; font-weight:500; color:var(--text); white-space:nowrap; }
   th.ctr { text-align:center; }
   .donuts { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-bottom:20px; }
   .donut { display:flex; gap:14px; align-items:center; }
@@ -87,6 +96,7 @@
         <select id="base"><option>USD</option><option>INR</option><option>EUR</option><option>GBP</option></select>
       </label>
       <button id="refresh" title="Refresh prices">↻ Refresh</button>
+      <button id="theme" title="Switch light/dark mode"></button>
     </div>
   </header>
 
@@ -113,6 +123,7 @@
     <details class="ms" id="fBrokers"></details>
     <details class="ms" id="fStocks"></details>
     <button class="link" id="fClear" hidden>Clear filters</button>
+    <button type="button" id="toggleAll" class="toggle" style="margin-left:auto"></button>
   </div>
 
   <div class="scroll">
@@ -153,6 +164,7 @@ const qty = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).
 
 const loadSet = k => new Set(JSON.parse(localStorage.getItem(k) || '[]'));
 const filters = { brokers: loadSet('fBrokers'), stocks: loadSet('fStocks') }; // empty set = show all
+let visibleTickers = []; // stocks currently in view (after filters), for expand/collapse all
 let data = null;
 let sortKey = 'value', sortDir = -1;
 let editingId = null;
@@ -230,6 +242,10 @@ function render() {
   // table
   for (const g of groups) g.d = g.prev ? g.price / g.prev - 1 : -Infinity;
   for (const g of groups) for (const k of ['w', 'm', 'm6', 'y']) g[k] = perf?.[g.ticker]?.[k] ?? -Infinity;
+  visibleTickers = groups.map(g => g.ticker);
+  const allOpen = visibleTickers.length > 0 && visibleTickers.every(t => open.has(t));
+  $('toggleAll').textContent = allOpen ? 'Collapse all' : 'Expand all';
+  $('toggleAll').disabled = !visibleTickers.length;
   const sk = { value: 'valueB', pnl: 'pnlB', cost: 'costB' }[sortKey] || sortKey; // compare in base currency
   groups.sort((a, b) => (a[sk] > b[sk] ? 1 : a[sk] < b[sk] ? -1 : 0) * sortDir);
   $('rows').innerHTML = groups.length ? groups.map(g => {
@@ -349,7 +365,7 @@ function donut(title, entries, total, base) {
     return { el, color, name, v };
   });
   return `<div class="card"><div class="label" style="margin-bottom:8px">${title}</div><div class="donut">
-    <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R}" stroke="#262a34"/>${arcs.map(a => a.el).join('')}</svg>
+    <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R}" style="stroke:var(--line)"/>${arcs.map(a => a.el).join('')}</svg>
     <ul>${arcs.map(a => `<li><span class="dot" style="background:${a.color}"></span><span class="lbl">${esc(a.name)}</span><span class="muted">${(a.v / total * 100).toFixed(1)}%</span></li>`).join('')}</ul>
   </div></div>`;
 }
@@ -454,12 +470,28 @@ $('form').addEventListener('submit', async e => {
   } catch (err) { msg.className = 'down'; msg.textContent = err.message; }
 });
 
+$('toggleAll').addEventListener('click', () => {
+  const allOpen = visibleTickers.every(t => open.has(t));
+  visibleTickers.forEach(t => allOpen ? open.delete(t) : open.add(t));
+  localStorage.setItem('open', JSON.stringify([...open]));
+  render();
+});
+
 document.querySelector('thead').addEventListener('click', e => {
   const th = e.target.closest('th[data-sort]'); if (!th) return;
   const k = th.dataset.sort;
   sortDir = sortKey === k ? -sortDir : (k === 'ticker' ? 1 : -1); sortKey = k;
   render();
 });
+
+function paintTheme() { $('theme').textContent = document.documentElement.dataset.theme === 'light' ? '☾ Dark' : '☀ Light'; }
+$('theme').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('theme', next);
+  paintTheme();
+};
+paintTheme();
 
 $('base').onchange = () => { localStorage.setItem('base', $('base').value); load(); };
 $('refresh').onclick = load;
