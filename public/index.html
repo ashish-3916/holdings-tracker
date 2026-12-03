@@ -59,6 +59,14 @@
   .empty { text-align:center; padding:40px; color:var(--muted); }
   .warn { background:#3a2a10; border:1px solid #6b4a14; color:#f5c26b; border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
   .scroll { overflow-x:auto; }
+  .heat { margin-top:28px; }
+  .heat h2 { font-size:16px; margin:0 0 4px; }
+  .heat table { border-collapse:separate; border-spacing:3px; background:none; border:none; }
+  .heat th, .heat td { border:none; padding:0; }
+  .heat th { cursor:default; text-align:center; padding:4px 8px; }
+  .heat th:first-child, .heat td:first-child { text-align:left; padding-right:12px; }
+  .heat td.cell { text-align:center; border-radius:6px; padding:9px 8px; min-width:84px; font-variant-numeric:tabular-nums; font-weight:600; }
+  .heat td.na { color:var(--muted); background:#1a1d25; font-weight:400; }
   .donuts { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-bottom:20px; }
   .donut { display:flex; gap:14px; align-items:center; }
   .donut svg { width:120px; height:120px; flex:none; transform:rotate(-90deg); }
@@ -128,6 +136,12 @@
       <tbody id="rows"></tbody>
     </table>
   </div>
+  <section class="heat" id="heat" hidden>
+    <h2>Performance heatmap</h2>
+    <div class="muted" style="font-size:12px;margin-bottom:8px">Price change per stock in its own currency, for the stocks currently in view. Sorted by position value.</div>
+    <div class="scroll"><table><thead><tr><th>Stock</th><th>1D</th><th>1W</th><th>1M</th><th>6M</th><th>1Y</th></tr></thead><tbody id="heatRows"></tbody></table></div>
+  </section>
+
   <p class="muted" style="margin-top:24px;font-size:12px">
     Prices from Yahoo Finance (may be delayed). Enter each buy price in the currency you paid. Price, avg cost and P&amp;L % are shown in the stock's own currency; Value, Day and P&amp;L amounts are converted to the display currency at today's FX rate, so they don't include currency gains/losses since you bought.
   </p>
@@ -162,6 +176,7 @@ async function load() {
   try {
     data = await api('/api/portfolio?base=' + $('base').value);
     render();
+    loadPerf();
   } catch (e) { $('updated').textContent = 'Failed to load: ' + e.message; }
 }
 
@@ -217,6 +232,7 @@ function render() {
 
   renderFilters();
   renderDonuts(groups, value);
+  renderHeat(groups);
 
   // table
   const sk = { value: 'valueB', pnl: 'pnlB', cost: 'costB' }[sortKey] || sortKey; // compare in base currency
@@ -250,6 +266,35 @@ function render() {
   }).join('') : `<tr><td colspan="9" class="empty">No holdings yet. Add your first one above.</td></tr>`;
 
   fillBrokers();
+}
+
+// ---- performance heatmap ----
+let perf = null, perfAt = 0, perfSig = '';
+async function loadPerf() {
+  const sig = [...new Set(data.holdings.map(h => h.ticker))].sort().join(',');
+  if (perf && sig === perfSig && Date.now() - perfAt < 300000) return;
+  perfSig = sig; perfAt = Date.now(); // set first so overlapping refreshes don't double-fetch
+  try { perf = await api('/api/performance'); render(); } catch { perfAt = 0; }
+}
+const HEAT_CAPS = { d: 0.05, w: 0.10, m: 0.20, m6: 0.50, y: 1.0 }; // change that saturates the colour
+function heatCell(v, cap) {
+  if (v == null || !isFinite(v)) return `<td class="cell na">n/a</td>`;
+  const a = (0.10 + 0.75 * Math.min(Math.abs(v) / cap, 1)).toFixed(2);
+  const rgb = v >= 0 ? '34,197,94' : '239,68,68';
+  return `<td class="cell" style="background:rgba(${rgb},${a})">${pct(v)}</td>`;
+}
+function renderHeat(groups) {
+  $('heat').hidden = !groups.length;
+  if (!groups.length) return;
+  const rows = [...groups].sort((a, b) => b.valueB - a.valueB);
+  $('heatRows').innerHTML = rows.map(g => {
+    const p = perf?.[g.ticker];
+    const oneDay = g.prev ? g.price / g.prev - 1 : null;
+    const cells = perf
+      ? heatCell(oneDay, HEAT_CAPS.d) + ['w', 'm', 'm6', 'y'].map(k => heatCell(p?.[k], HEAT_CAPS[k])).join('')
+      : heatCell(oneDay, HEAT_CAPS.d) + `<td class="cell na" colspan="4">loading…</td>`;
+    return `<tr><td><span class="tk">${esc(g.ticker)}</span></td>${cells}</tr>`;
+  }).join('');
 }
 
 // ---- multiselect filters (brokers, stocks) ----

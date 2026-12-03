@@ -35,6 +35,7 @@ PORT=3001 HOLDINGS_FILE=data/demo.json node server.js
 - **Grouped view:** each stock is one row combining all your lots (total shares, weighted average cost, invested, value, day change, P&L). Click a row to expand the individual lots, where you can edit or delete each one.
 - **Filters:** multiselect Brokers and Stocks. They apply to the summary cards, donuts and table. Your selection is remembered.
 - **Donuts:** allocation by stock, sector and broker.
+- **Performance heatmap:** below the table, price change per stock over 1D, 1W, 1M, 6M and 1Y, colour-coded green/red. Shows "n/a" where a stock hasn't existed that long.
 - **Display currency:** pick USD/INR/EUR/GBP at the top right. Amounts are converted at Yahoo's live FX rate.
 
 ## Your data
@@ -57,4 +58,4 @@ public/index.html  The whole dashboard (HTML, CSS, JS)
 data/              Your holdings (gitignored)
 ```
 
-API: `GET /api/portfolio?base=USD`, `GET /api/search?q=...`, `POST /api/holdings`, `PUT/DELETE /api/holdings/:id`.
+API: `GET /api/portfolio?base=USD`, `GET /api/search?q=...`, `GET /api/performance`, `POST /api/holdings`, `PUT/DELETE /api/holdings/:id`.
