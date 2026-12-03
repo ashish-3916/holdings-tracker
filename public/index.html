@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holdings</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262a34; --text:#e8eaf0; --muted:#8b92a5; --up:#22c55e; --down:#ef4444; --accent:#6366f1; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1150px; margin:0 auto; padding:24px 16px 64px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
+  h1 { font-size:20px; margin:0; }
+  .muted { color:var(--muted); }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .num { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+  .controls { display:flex; gap:8px; align-items:center; }
+  select, input, button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); font-weight:600; }
+  button.link { border:none; background:none; padding:2px 6px; color:var(--muted); } button.link:hover { color:var(--text); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .card .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .card .value { font-size:24px; font-weight:650; margin-top:2px; }
+  .card .sub { font-size:13px; }
+  form { display:grid; grid-template-columns:1.2fr 1fr 1fr .7fr 1.2fr auto auto; gap:8px; margin-bottom:8px; }
+  form input { width:100%; min-width:0; }
+  .tkwrap { position:relative; }
+  #suggest { position:absolute; top:100%; left:0; z-index:10; min-width:340px; margin-top:4px; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px #0008; overflow:hidden; }
+  #suggest div { display:flex; gap:10px; align-items:baseline; padding:8px 10px; cursor:pointer; }
+  #suggest div.active, #suggest div:hover { background:#232835; }
+  #suggest b { min-width:96px; } #suggest .n { flex:1; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #suggest .x { color:var(--muted); font-size:11px; }
+  #formMsg { min-height:20px; margin-bottom:16px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  th, td { padding:10px 12px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; text-align:left; cursor:pointer; user-select:none; white-space:nowrap; }
+  th.num { text-align:right; }
+  tr.group { cursor:pointer; } tr.group:hover { background:#1d212a; }
+  tr.lot td { background:#13161c; font-size:13px; color:#c4c9d6; }
+  tr.lot td:first-child { padding-left:40px; }
+  tr:last-child td { border-bottom:none; }
+  .chev { display:inline-block; width:16px; color:var(--muted); transition:transform .15s; }
+  .open .chev { transform:rotate(90deg); }
+  .tk { font-weight:650; } .nm { color:var(--muted); font-size:12px; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge { background:#262a34; border-radius:6px; padding:1px 6px; font-size:11px; color:var(--muted); margin-left:6px; }
+  .empty { text-align:center; padding:40px; color:var(--muted); }
+  .warn { background:#3a2a10; border:1px solid #6b4a14; color:#f5c26b; border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
+  .scroll { overflow-x:auto; }
+  .donuts { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-bottom:20px; }
+  .donut { display:flex; gap:14px; align-items:center; }
+  .donut svg { width:120px; height:120px; flex:none; transform:rotate(-90deg); }
+  .donut svg circle { fill:none; stroke-width:16; }
+  .donut ul { list-style:none; margin:0; padding:0; font-size:13px; flex:1; min-width:0; }
+  .donut li { display:flex; align-items:center; gap:6px; padding:1px 0; }
+  .donut li .dot { width:9px; height:9px; border-radius:50%; flex:none; }
+  .donut li .lbl { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .brokers { margin-top:20px; display:flex; gap:8px; flex-wrap:wrap; font-size:13px; }
+  .brokers span { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px 12px; }
+  @media (max-width:760px) { form { grid-template-columns:1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Holdings</h1>
+      <div class="muted" id="updated">Loading…</div>
+    </div>
+    <div class="controls">
+      <label class="muted">Show totals in
+        <select id="base"><option>USD</option><option>INR</option><option>EUR</option><option>GBP</option></select>
+      </label>
+      <button id="refresh" title="Refresh prices">↻ Refresh</button>
+    </div>
+  </header>
+
+  <div id="warn"></div>
+
+  <section class="cards" id="cards"></section>
+
+  <section class="donuts" id="donuts"></section>
+
+  <form id="form" autocomplete="off">
+    <div class="tkwrap"><input id="ticker" placeholder="Ticker or company name" required><div id="suggest" hidden></div></div>
+    <input id="shares" type="number" step="any" min="0" placeholder="Shares" required>
+    <input id="buyPrice" type="number" step="any" min="0" placeholder="Buy price" required>
+    <select id="currency" title="Currency you paid in"><option>USD</option><option>INR</option></select>
+    <select id="broker" title="Broker / app"></select>
+    <input id="customBroker" placeholder="Custom broker name" hidden>
+    <button class="primary" id="submit" type="submit">Add</button>
+    <button type="button" id="cancel" hidden>Cancel</button>
+  </form>
+  <div id="formMsg"></div>
+
+  <div class="scroll">
+    <table>
+      <thead><tr>
+        <th data-sort="ticker">Stock</th>
+        <th class="num" data-sort="shares">Shares</th>
+        <th class="num" data-sort="avg">Avg cost</th>
+        <th class="num" data-sort="price">Price</th>
+        <th class="num" data-sort="dayPct">Day change</th>
+        <th class="num" data-sort="value">Value</th>
+        <th class="num" data-sort="pnl">Total P&amp;L</th>
+        <th></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="muted" style="margin-top:24px;font-size:12px">
+    Prices from Yahoo Finance (may be delayed). Enter each buy price in the currency you paid. Price, avg cost and P&amp;L % are shown in the stock's own currency; Value, Day and P&amp;L amounts are converted to the display currency at today's FX rate, so they don't include currency gains/losses since you bought.
+  </p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = (n, cur) => new Intl.NumberFormat(undefined, { style:'currency', currency:cur, maximumFractionDigits:2 }).format(n);
+const signed = (n, cur) => (n >= 0 ? '+' : '−') + money(Math.abs(n), cur);
+const pct = n => (n >= 0 ? '+' : '−') + Math.abs(n * 100).toFixed(2) + '%';
+const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const qty = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(n);
+
+let data = null;
+let sortKey = 'value', sortDir = -1;
+let editingId = null;
+const open = new Set(JSON.parse(localStorage.getItem('open') || '[]'));
+$('base').value = localStorage.getItem('base') || 'USD';
+
+async function api(path, opts) {
+  const res = await fetch(path, opts && { ...opts, headers: { 'Content-Type': 'application/json' }, body: opts.body && JSON.stringify(opts.body) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || 'Request failed');
+  return json;
+}
+
+async function load() {
+  try {
+    data = await api('/api/portfolio?base=' + $('base').value);
+    render();
+  } catch (e) { $('updated').textContent = 'Failed to load: ' + e.message; }
+}
+
+function compute() {
+  const { holdings, quotes, fx, base } = data;
+  const groups = new Map(), missing = new Set();
+  for (const h of holdings) {
+    const q = quotes[h.ticker], rate = q && fx[q.currency];
+    if (!q || !rate) { missing.add(h.ticker); continue; }
+    let g = groups.get(h.ticker);
+    if (!g) groups.set(h.ticker, g = { ticker: h.ticker, name: q.name, cur: q.currency, price: q.price, prev: q.prevClose, rate, lots: [], shares: 0, cost: 0, value: 0, day: 0 });
+    const lotCur = h.currency || q.currency, lotRate = fx[lotCur];
+    if (!lotRate) { missing.add(h.ticker); continue; }
+    // buy price is in the lot's currency; convert to the stock's currency at today's rate
+    const l = { ...h, lotCur, cost: h.shares * h.buyPrice * lotRate / rate, value: h.shares * q.price, day: h.shares * (q.price - q.prevClose) };
+    l.pnl = l.value - l.cost; l.pnlPct = l.cost ? l.pnl / l.cost : 0;
+    g.lots.push(l);
+    g.shares += h.shares; g.cost += l.cost; g.value += l.value; g.day += l.day;
+  }
+  for (const g of groups.values()) {
+    g.avg = g.cost / g.shares;
+    g.pnl = g.value - g.cost;
+    g.pnlPct = g.cost ? g.pnl / g.cost : 0;
+    g.dayPct = g.value - g.day ? g.day / (g.value - g.day) : 0;
+    // base-currency figures
+    g.valueB = g.value * g.rate; g.costB = g.cost * g.rate; g.dayB = g.day * g.rate; g.pnlB = g.pnl * g.rate;
+  }
+  return { groups: [...groups.values()], missing: [...missing] };
+}
+
+function render() {
+  const { base, errors } = data;
+  const { groups, missing } = compute();
+
+  $('updated').textContent = 'Updated ' + new Date(data.updatedAt).toLocaleTimeString() + ' · auto-refreshes every 30s';
+  const warns = [];
+  if (missing.length) warns.push(`No price/FX data for: ${missing.join(', ')}. Excluded from totals.`);
+  for (const [k, v] of Object.entries(errors)) if (k.endsWith('=X')) warns.push(`FX rate ${k} unavailable (${esc(v)}).`);
+  $('warn').innerHTML = warns.map(w => `<div class="warn">${esc(w)}</div>`).join('');
+
+  // summary
+  const sum = k => groups.reduce((a, g) => a + g[k], 0);
+  const value = sum('valueB'), cost = sum('costB'), day = sum('dayB'), pnl = value - cost;
+  const dayPct = value - day ? day / (value - day) : 0, pnlPct = cost ? pnl / cost : 0;
+  $('cards').innerHTML = `
+    <div class="card"><div class="label">Current value</div><div class="value">${money(value, base)}</div><div class="sub muted">${groups.length} stocks · ${data.holdings.length} lots</div></div>
+    <div class="card"><div class="label">Invested</div><div class="value">${money(cost, base)}</div></div>
+    <div class="card"><div class="label">Total P&amp;L</div><div class="value ${cls(pnl)}">${signed(pnl, base)}</div><div class="sub ${cls(pnl)}">${pct(pnlPct)}</div></div>
+    <div class="card"><div class="label">Today</div><div class="value ${cls(day)}">${signed(day, base)}</div><div class="sub ${cls(day)}">${pct(dayPct)}</div></div>`;
+
+  renderDonuts(groups, value);
+
+  // table
+  const sk = { value: 'valueB', pnl: 'pnlB' }[sortKey] || sortKey; // compare in base currency
+  groups.sort((a, b) => (a[sk] > b[sk] ? 1 : a[sk] < b[sk] ? -1 : 0) * sortDir);
+  $('rows').innerHTML = groups.length ? groups.map(g => {
+    const isOpen = open.has(g.ticker);
+    const multi = g.lots.length > 1;
+    let html = `<tr class="group ${isOpen ? 'open' : ''}" data-t="${esc(g.ticker)}">
+      <td><span class="chev">▸</span><span class="tk">${esc(g.ticker)}</span>${multi ? `<span class="badge">${g.lots.length} lots</span>` : ''}<div class="nm">${esc(g.name)}</div></td>
+      <td class="num">${qty(g.shares)}</td>
+      <td class="num">${money(g.avg, g.cur)}</td>
+      <td class="num">${money(g.price, g.cur)}</td>
+      <td class="num ${cls(g.day)}">${pct(g.dayPct)}<div>${signed(g.dayB, base)}</div></td>
+      <td class="num">${money(g.valueB, base)}</td>
+      <td class="num ${cls(g.pnl)}">${signed(g.pnlB, base)}<div>${pct(g.pnlPct)}</div></td>
+      <td></td></tr>`;
+    if (isOpen) for (const l of g.lots) {
+      html += `<tr class="lot">
+        <td>${esc(l.broker)}</td>
+        <td class="num">${qty(l.shares)}</td>
+        <td class="num">${money(l.buyPrice, l.lotCur)}</td>
+        <td class="num"></td>
+        <td class="num ${cls(l.day)}">${signed(l.day * g.rate, base)}</td>
+        <td class="num">${money(l.value * g.rate, base)}</td>
+        <td class="num ${cls(l.pnl)}">${signed(l.pnl * g.rate, base)}<div>${pct(l.pnlPct)}</div></td>
+        <td class="num"><button class="link" data-edit="${l.id}">edit</button><button class="link" data-del="${l.id}">✕</button></td></tr>`;
+    }
+    return html;
+  }).join('') : `<tr><td colspan="8" class="empty">No holdings yet. Add your first one above.</td></tr>`;
+
+  fillBrokers();
+}
+
+// ---- allocation donuts ----
+const PALETTE = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16', '#a78bfa'];
+const OTHER_COLOR = '#4b5263';
+function donut(title, entries, total, base) {
+  entries = entries.filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]);
+  if (entries.length > PALETTE.length) { // fold the tail into one slice
+    const rest = entries.slice(PALETTE.length - 1);
+    entries = [...entries.slice(0, PALETTE.length - 1), ['Other', rest.reduce((a, e) => a + e[1], 0)]];
+  }
+  const R = 42, C = 2 * Math.PI * R;
+  let offset = 0;
+  const arcs = entries.map(([name, v], i) => {
+    const len = total ? v / total * C : 0;
+    const color = name === 'Other' && i === PALETTE.length - 1 ? OTHER_COLOR : PALETTE[i];
+    const el = `<circle cx="60" cy="60" r="${R}" stroke="${color}" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-offset}"><title>${esc(name)}: ${money(v, base)}</title></circle>`;
+    offset += len;
+    return { el, color, name, v };
+  });
+  return `<div class="card"><div class="label" style="margin-bottom:8px">${title}</div><div class="donut">
+    <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R}" stroke="#262a34"/>${arcs.map(a => a.el).join('')}</svg>
+    <ul>${arcs.map(a => `<li><span class="dot" style="background:${a.color}"></span><span class="lbl">${esc(a.name)}</span><span class="muted">${(a.v / total * 100).toFixed(1)}%</span></li>`).join('')}</ul>
+  </div></div>`;
+}
+function renderDonuts(groups, total) {
+  if (!groups.length || !total) { $('donuts').innerHTML = ''; return; }
+  const base = data.base, by = {};
+  const add = (k, name, v) => ((by[k] ??= {})[name] = (by[k][name] || 0) + v);
+  for (const g of groups) {
+    add('stock', g.ticker, g.valueB);
+    add('sector', data.quotes[g.ticker].sector || 'Other', g.valueB);
+    for (const l of g.lots) add('broker', l.broker, l.value * g.rate);
+  }
+  $('donuts').innerHTML =
+    donut('By stock', Object.entries(by.stock), total, base) +
+    donut('By sector', Object.entries(by.sector), total, base) +
+    donut('By broker', Object.entries(by.broker), total, base);
+}
+
+// ---- ticker autocomplete ----
+let sugg = [], sel = -1, searchSeq = 0, searchTimer;
+function hideSuggest() { $('suggest').hidden = true; sugg = []; sel = -1; }
+function pick(sym) { $('ticker').value = sym; hideSuggest(); fireCurrency(); $('shares').focus(); }
+function fireCurrency() { if (/\.(NS|BO)$/.test($('ticker').value.trim().toUpperCase())) $('currency').value = 'INR'; }
+function drawSuggest() {
+  const box = $('suggest');
+  box.hidden = !sugg.length;
+  box.innerHTML = sugg.map((s, i) => `<div data-s="${esc(s.symbol)}" class="${i === sel ? 'active' : ''}"><b>${esc(s.symbol)}</b><span class="n">${esc(s.name)}</span><span class="x">${esc(s.exchange)}</span></div>`).join('');
+}
+$('ticker').addEventListener('input', () => {
+  fireCurrency();
+  clearTimeout(searchTimer);
+  const q = $('ticker').value.trim();
+  if (!q) return hideSuggest();
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    try {
+      const r = await api('/api/search?q=' + encodeURIComponent(q));
+      if (seq !== searchSeq) return; // a newer keystroke superseded this one
+      sugg = r; sel = -1; drawSuggest();
+    } catch { hideSuggest(); }
+  }, 200);
+});
+$('ticker').addEventListener('keydown', e => {
+  if ($('suggest').hidden) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + sugg.length) % sugg.length; drawSuggest();
+  } else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); pick(sugg[sel].symbol); }
+  else if (e.key === 'Escape') hideSuggest();
+});
+$('suggest').addEventListener('mousedown', e => { const d = e.target.closest('[data-s]'); if (d) { e.preventDefault(); pick(d.dataset.s); } });
+$('ticker').addEventListener('blur', hideSuggest);
+
+// ---- brokers dropdown ----
+const PRESET_BROKERS = ['Kite', 'INDmoney', 'Shareworks', 'E*TRADE', 'Vested'];
+const CUSTOM = '__custom__';
+function fillBrokers(selected) {
+  const cur = selected ?? $('broker').value;
+  const all = [...new Set([...PRESET_BROKERS, ...data.holdings.map(h => h.broker).filter(b => b !== 'Default')])];
+  $('broker').innerHTML = all.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('') + `<option value="${CUSTOM}">Custom…</option>`;
+  $('broker').value = all.includes(cur) ? cur : (cur === CUSTOM ? CUSTOM : all[0]);
+}
+$('broker').onchange = () => { $('customBroker').hidden = $('broker').value !== CUSTOM; if (!$('customBroker').hidden) $('customBroker').focus(); };
+const chosenBroker = () => $('broker').value === CUSTOM ? $('customBroker').value.trim() : $('broker').value;
+
+// ---- interactions ----
+$('rows').addEventListener('click', async e => {
+  const del = e.target.closest('[data-del]'), edit = e.target.closest('[data-edit]'), row = e.target.closest('tr.group');
+  if (del) {
+    if (!confirm('Delete this lot?')) return;
+    await api('/api/holdings/' + del.dataset.del, { method: 'DELETE' }); load();
+  } else if (edit) {
+    const h = data.holdings.find(x => x.id === edit.dataset.edit);
+    editingId = h.id;
+    $('ticker').value = h.ticker; $('shares').value = h.shares; $('buyPrice').value = h.buyPrice;
+    $('currency').value = h.currency || data.quotes[h.ticker]?.currency || 'USD';
+    fillBrokers(h.broker); $('customBroker').hidden = true;
+    $('submit').textContent = 'Save'; $('cancel').hidden = false; $('ticker').focus(); scrollTo({ top: 0, behavior: 'smooth' });
+  } else if (row) {
+    const t = row.dataset.t;
+    open.has(t) ? open.delete(t) : open.add(t);
+    localStorage.setItem('open', JSON.stringify([...open]));
+    render();
+  }
+});
+
+function resetForm() {
+  editingId = null; $('form').reset(); $('customBroker').hidden = true; $('submit').textContent = 'Add'; $('cancel').hidden = true;
+}
+$('cancel').onclick = () => { resetForm(); $('formMsg').textContent = ''; };
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('formMsg'); msg.className = 'muted'; msg.textContent = 'Checking ticker…';
+  const body = { ticker: $('ticker').value, shares: $('shares').value, buyPrice: $('buyPrice').value, currency: $('currency').value, broker: chosenBroker() };
+  try {
+    const ticker = body.ticker.trim().toUpperCase();
+    await api(editingId ? '/api/holdings/' + editingId : '/api/holdings', { method: editingId ? 'PUT' : 'POST', body });
+    open.add(ticker); localStorage.setItem('open', JSON.stringify([...open]));
+    const keepBroker = body.broker, keepCur = body.currency;
+    resetForm(); fillBrokers(keepBroker); $('currency').value = keepCur; // convenient when entering many lots from one app
+    msg.textContent = ''; $('ticker').focus(); load();
+  } catch (err) { msg.className = 'down'; msg.textContent = err.message; }
+});
+
+document.querySelector('thead').addEventListener('click', e => {
+  const th = e.target.closest('th[data-sort]'); if (!th) return;
+  const k = th.dataset.sort;
+  sortDir = sortKey === k ? -sortDir : (k === 'ticker' ? 1 : -1); sortKey = k;
+  render();
+});
+
+$('base').onchange = () => { localStorage.setItem('base', $('base').value); load(); };
+$('refresh').onclick = load;
+setInterval(() => { if (!document.hidden) load(); }, 30000);
+load();
+</script>
+</body>
+</html>
