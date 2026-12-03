@@ -229,9 +229,8 @@ function render() {
   const sum = k => groups.reduce((a, g) => a + g[k], 0);
   const value = sum('valueB'), cost = sum('costB'), day = sum('dayB'), pnl = value - cost;
   const dayPct = value - day ? day / (value - day) : 0, pnlPct = cost ? pnl / cost : 0;
-  const lotCount = groups.reduce((a, g) => a + g.lots.length, 0);
   $('cards').innerHTML = `
-    <div class="card"><div class="label">Current value</div><div class="value">${money(value, base)}</div><div class="sub muted">${groups.length} stocks · ${lotCount} lots</div></div>
+    <div class="card"><div class="label">Current value</div><div class="value">${money(value, base)}</div><div class="sub muted">${groups.length} stocks</div></div>
     <div class="card"><div class="label">Invested</div><div class="value">${money(cost, base)}</div></div>
     <div class="card"><div class="label">Total P&amp;L</div><div class="value ${cls(pnl)}">${signed(pnl, base)}</div><div class="sub ${cls(pnl)}">${pct(pnlPct)}</div></div>
     <div class="card"><div class="label">Today</div><div class="value ${cls(day)}">${signed(day, base)}</div><div class="sub ${cls(day)}">${pct(dayPct)}</div></div>`;
